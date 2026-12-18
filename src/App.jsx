@@ -718,7 +718,7 @@ function StockCard({ ticker, onRemove }) {
               <div className="price-xl" style={{ color: !quote ? T.muted : quote.change >= 0 ? T.green : T.red }}>
                 {loading
                   ? <div className="skel" style={{ width: 80, height: 22, display: "inline-block" }} />
-                  : `$${quote.price.toFixed(2)}`}
+                  : quote ? `$${quote.price.toFixed(2)}` : "—"}
               </div>
               {!loading && quote && (
                 <>
