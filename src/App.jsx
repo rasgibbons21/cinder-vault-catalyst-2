@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
+import { useT, useLang, LANGS, LANG_LABELS, LANG_NAMES, LANG_PROMPT_NAMES } from "./i18n.js";
 
 /* ═══════════════════════════════════════════════════════════════════
    CINDER VAULT MOMENTUM CATALYST
@@ -62,78 +63,36 @@ const CATALYST_TYPES = {
   "No Real Catalyst":      { icon: "○",  color: T.muted,  bg: "rgba(77,77,104,0.08)",   border: "rgba(77,77,104,0.25)"   },
 };
 
+// Display translation keys for catalyst types (the AI always returns the English name)
+const CATALYST_KEYS = {
+  "Earnings Beat": "cat.earningsBeat",
+  "Earnings Miss": "cat.earningsMiss",
+  "FDA / Biotech": "cat.fda",
+  "Merger / Acquisition": "cat.merger",
+  "Analyst Upgrade": "cat.upgrade",
+  "Analyst Downgrade": "cat.downgrade",
+  "Contract / Partnership": "cat.contract",
+  "Product Launch": "cat.product",
+  "Offering / Dilution": "cat.offering",
+  "Lawsuit / Regulatory": "cat.lawsuit",
+  "Social Momentum": "cat.social",
+  "No Real Catalyst": "cat.none",
+};
+
 const SCORE_TIERS = [
-  { min: 0,  max: 20,  label: "Weak — Ignore",       color: T.muted  },
-  { min: 21, max: 50,  label: "Mild Interest",        color: T.orange },
-  { min: 51, max: 75,  label: "Strong Catalyst",      color: T.blue   },
-  { min: 76, max: 100, label: "High Impact Momentum", color: T.green  },
+  { min: 0,  max: 20,  label: "tier.weak",   color: T.muted  },
+  { min: 21, max: 50,  label: "tier.mild",   color: T.orange },
+  { min: 51, max: 75,  label: "tier.strong", color: T.blue   },
+  { min: 76, max: 100, label: "tier.high",   color: T.green  },
 ];
 
 const scoreTier = (s) => SCORE_TIERS.find(t => s >= t.min && s <= t.max) || SCORE_TIERS[0];
 
+// Plan text lives in src/i18n.js under plan.<id>.* (name, period, desc, f1..fN, cta, badge)
 const PLANS = [
-  {
-    id: "free",
-    name: "Free",
-    price: "$0",
-    period: "forever",
-    desc: "Get started with basic catalyst scanning",
-    features: [
-      "3 tickers at a time",
-      "5 AI analyses per day",
-      "Basic catalyst scoring",
-      "News headlines",
-      "Standard support",
-    ],
-    cta: "Start Free",
-    highlight: false,
-    paypalKey: null,
-  },
-  {
-    id: "pro",
-    name: "Pro Trader",
-    price: "$15",
-    period: "per month",
-    desc: "Full momentum catalyst engine for active traders",
-    features: [
-      "Unlimited tickers",
-      "Unlimited AI analyses",
-      "Full trade context breakdown",
-      "Watch zones &amp; entry logic",
-      "Stop-loss &amp; target logic",
-      "Risk/reward estimates",
-      "News + sentiment feed",
-      "Discipline warnings",
-      "Saved watchlists",
-      "Analysis history",
-      "Priority support",
-    ],
-    cta: "Subscribe via PayPal — $15/mo",
-    highlight: true,
-    paypalKey: "PAYPAL_PRO_LINK",
-    badge: "Most Popular",
-  },
-  {
-    id: "elite",
-    name: "Elite",
-    price: "$39",
-    period: "per month",
-    desc: "Everything in Pro plus advanced features",
-    features: [
-      "Everything in Pro",
-      "Multi-account support",
-      "CSV broker import",
-      "AI behavioral pattern analysis",
-      "Weekly review workflow",
-      "Full Cinder Vault journal access",
-      "Custom alerts (coming soon)",
-      "White-glove onboarding",
-    ],
-    cta: "Subscribe via PayPal — $39/mo",
-    highlight: false,
-    paypalKey: "PAYPAL_ELITE_LINK",
-    badge: "Full Platform",
-  },
+  { id: "free",  price: "$0",  features: 5,  highlight: false, paypalKey: null,                badge: false },
+  { id: "pro",   price: "$15", features: 11, highlight: true,  paypalKey: "PAYPAL_PRO_LINK",   badge: true  },
+  { id: "elite", price: "$39", features: 8,  highlight: false, paypalKey: "PAYPAL_ELITE_LINK", badge: true  },
 ];
 
 const QUICK_TICKERS = ["AAPL","NVDA","TSLA","MSFT","META","AMD","SPY","QQQ","AMZN","GOOGL"];
@@ -240,7 +199,7 @@ async function fetchNews(symbol) {
 // ─────────────────────────────────────────────────────────────────
 // AI CATALYST ANALYSIS — Anthropic Claude
 // ─────────────────────────────────────────────────────────────────
-async function runAnalysis(symbol, quote, news) {
+async function runAnalysis(symbol, quote, news, lang = "en") {
   const newsText = news.slice(0, 5).map((n, i) =>
     `[${i + 1}] ${n.headline}\nSource: ${n.source} | ${n.datetime ? new Date(n.datetime * 1000).toLocaleDateString() : "recent"}\nSummary: ${(n.summary || "").slice(0, 200)}`
   ).join("\n\n");
@@ -273,7 +232,9 @@ Return exactly this JSON structure with no extra text:
   "rrEstimate": "estimated risk/reward ratio with brief plain-English explanation",
   "disciplineWarning": "one specific discipline reminder directly relevant to this setup",
   "keyRisk": "the single most important risk factor for this trade idea"
-}`;
+}${lang !== "en" && LANG_PROMPT_NAMES[lang] ? `
+
+LANGUAGE: Write every text value in the JSON in ${LANG_PROMPT_NAMES[lang]}. Keep the JSON keys in English, keep "catalystType" as exactly one of the English options listed above, and keep numbers, booleans, tickers and price levels unchanged.` : ""}`;
 
   try {
     const res = await fetch("https://api.anthropic.com/v1/messages", {
@@ -320,6 +281,11 @@ body{background:${T.bg};color:${T.white};font-family:'Sora',sans-serif;-webkit-f
 .logo-icon{width:30px;height:30px;background:linear-gradient(135deg,${T.goldDk},${T.gold});border-radius:7px;display:flex;align-items:center;justify-content:center;font-size:15px;flex-shrink:0}
 .logo-name{font-family:'Bebas Neue',serif;font-size:19px;letter-spacing:2.5px;color:${T.white};line-height:1}
 .logo-sub{font-family:'IBM Plex Mono',monospace;font-size:8px;color:${T.muted};letter-spacing:2px;text-transform:uppercase}
+
+/* Language picker */
+.lang-sel{background:${T.surface};border:1px solid ${T.borderHi};border-radius:7px;color:${T.gold};font-family:'IBM Plex Mono',monospace;font-size:10px;letter-spacing:1px;padding:4px 6px;cursor:pointer;outline:none;flex-shrink:0}
+.lang-sel:focus{border-color:${T.gold}}
+.lang-sel option{background:${T.surface};color:${T.white}}
 
 /* Nav tabs */
 .nav-tabs{display:flex;gap:2px}
@@ -515,6 +481,8 @@ body{background:${T.bg};color:${T.white};font-family:'Sora',sans-serif;-webkit-f
   .stats-row{gap:6px}
   .nav-tabs{gap:0}
   .nav-tab{padding:7px 10px;font-size:11px}
+  .topbar{flex-wrap:wrap;height:auto;min-height:56px;padding:8px 12px;row-gap:6px;column-gap:8px}
+  .topbar-right{flex-wrap:wrap;gap:6px}
 }
 `;
 
@@ -522,6 +490,7 @@ body{background:${T.bg};color:${T.white};font-family:'Sora',sans-serif;-webkit-f
 // COMPONENTS
 // ─────────────────────────────────────────────────────────────────
 function ScoreArc({ score, size = 64 }) {
+  const t    = useT();
   const tier = scoreTier(score);
   const r    = size / 2 - 6;
   const circ = 2 * Math.PI * r;
@@ -541,7 +510,7 @@ function ScoreArc({ score, size = 64 }) {
           {score}
         </text>
       </svg>
-      <div className="score-tier-lbl" style={{ color: tier.color }}>{tier.label}</div>
+      <div className="score-tier-lbl" style={{ color: tier.color }}>{t(tier.label)}</div>
     </div>
   );
 }
@@ -561,20 +530,22 @@ function SparkLine({ closes, width = 76, height = 26 }) {
 }
 
 function CatBadge({ type }) {
+  const t   = useT();
   const cfg = CATALYST_TYPES[type] || CATALYST_TYPES["No Real Catalyst"];
   return (
     <div className="cat-badge" style={{ color: cfg.color, background: cfg.bg, borderColor: cfg.border }}>
-      <span>{cfg.icon}</span><span>{type}</span>
+      <span>{cfg.icon}</span><span>{CATALYST_KEYS[type] ? t(CATALYST_KEYS[type]) : type}</span>
     </div>
   );
 }
 
 function AnalyzingSkeleton() {
+  const t = useT();
   return (
     <div className="fade">
       <div className="flex items-center gap-10 mb-12" style={{ color: T.muted, fontSize: 12 }}>
         <span className="spin" />
-        <span className="mono">Catalyst Intelligence Engine analyzing...</span>
+        <span className="mono">{t("analyzing.engine")}</span>
       </div>
       {[100, 85, 95, 70, 90, 60].map((w, i) => (
         <div key={i} className="skel" style={{ width: `${w}%`, height: 10, marginBottom: 7, borderRadius: 4 }} />
@@ -584,13 +555,14 @@ function AnalyzingSkeleton() {
 }
 
 function NewsItem({ n }) {
+  const t   = useT();
   const age = n.datetime ? Math.round((Date.now() / 1000 - n.datetime) / 3600) : null;
   return (
     <div className="news-item">
       <a href={n.url} target="_blank" rel="noopener noreferrer" className="news-hl">{n.headline}</a>
       <div className="news-meta">
         <span className="news-src">{n.source}</span>
-        {age !== null && <span>{age < 1 ? "< 1h ago" : `${age}h ago`}</span>}
+        {age !== null && <span>{age < 1 ? t("news.justNow") : t("news.hoursAgo", { h: age })}</span>}
       </div>
     </div>
   );
@@ -600,6 +572,7 @@ function NewsItem({ n }) {
 // ANALYSIS PANEL
 // ─────────────────────────────────────────────────────────────────
 function AnalysisPanel({ analysis, news }) {
+  const t = useT();
   if (!analysis) return <AnalyzingSkeleton />;
 
   return (
@@ -608,31 +581,31 @@ function AnalysisPanel({ analysis, news }) {
         <div className="avoid-box">
           <div style={{ fontSize: 20, flexShrink: 0 }}>🚫</div>
           <div>
-            <div className="avoid-title">AVOID TRADE</div>
+            <div className="avoid-title">{t("analysis.avoidTrade")}</div>
             <div className="avoid-txt">{analysis.avoidReason}</div>
           </div>
         </div>
       )}
 
-      <div className="sec-hdr mb-10">Why It's Moving</div>
+      <div className="sec-hdr mb-10">{t("analysis.whyMoving")}</div>
       <div className="ablock mb-12">
-        <div className="ablock-lbl">◈ Market Context</div>
+        <div className="ablock-lbl">◈ {t("analysis.marketContext")}</div>
         <div className="ablock-text">{analysis.whyMoving}</div>
       </div>
       <div className="ablock mb-16">
-        <div className="ablock-lbl">⬡ Catalyst Rationale</div>
+        <div className="ablock-lbl">⬡ {t("analysis.catalystRationale")}</div>
         <div className="ablock-text">{analysis.catalystRationale}</div>
       </div>
 
       {!analysis.avoid && (
         <>
-          <div className="sec-hdr mb-10">Trade Context — Educational Only</div>
+          <div className="sec-hdr mb-10">{t("analysis.tradeContext")}</div>
           <div className="trade-grid">
             {[
-              { label: "👁  Watch Zone",        text: analysis.watchZone },
-              { label: "⟶  Entry Logic",        text: analysis.entryLogic },
-              { label: "⬇  Stop-Loss Logic",    text: analysis.stopLossLogic },
-              { label: "⬆  Take-Profit Logic",  text: analysis.takeProfitLogic },
+              { label: `👁  ${t("analysis.watchZone")}`,   text: analysis.watchZone },
+              { label: `⟶  ${t("analysis.entryLogic")}`,  text: analysis.entryLogic },
+              { label: `⬇  ${t("analysis.stopLoss")}`,    text: analysis.stopLossLogic },
+              { label: `⬆  ${t("analysis.takeProfit")}`,  text: analysis.takeProfitLogic },
             ].map(c => (
               <div key={c.label} className="tcell">
                 <div className="tcell-lbl">{c.label}</div>
@@ -641,7 +614,7 @@ function AnalysisPanel({ analysis, news }) {
             ))}
           </div>
           <div className="rr-box">
-            <div className="tcell-lbl mb-6">⚖  Risk / Reward Estimate</div>
+            <div className="tcell-lbl mb-6">⚖  {t("analysis.rr")}</div>
             <div className="flex items-center gap-12">
               <div className="rr-val">{(analysis.rrEstimate || "").split(" ")[0] || "—"}</div>
               <div style={{ fontSize: 12, color: T.mutedLt, lineHeight: 1.5 }}>{analysis.rrEstimate}</div>
@@ -658,14 +631,14 @@ function AnalysisPanel({ analysis, news }) {
       <div className="risk-box">
         <div style={{ fontSize: 15, flexShrink: 0 }}>🎯</div>
         <div>
-          <div style={{ fontFamily: "IBM Plex Mono,monospace", fontSize: 8, color: T.red, textTransform: "uppercase", letterSpacing: "1.5px", marginBottom: 4 }}>Key Risk</div>
+          <div style={{ fontFamily: "IBM Plex Mono,monospace", fontSize: 8, color: T.red, textTransform: "uppercase", letterSpacing: "1.5px", marginBottom: 4 }}>{t("analysis.keyRisk")}</div>
           <div className="risk-txt">{analysis.keyRisk}</div>
         </div>
       </div>
 
       {news && news.length > 0 && (
         <>
-          <div className="sec-hdr mb-6">Recent News</div>
+          <div className="sec-hdr mb-6">{t("analysis.recentNews")}</div>
           <div className="ablock">
             {news.slice(0, 6).map((n, i) => <NewsItem key={i} n={n} />)}
           </div>
@@ -674,7 +647,7 @@ function AnalysisPanel({ analysis, news }) {
 
       <div className="disclaimer mt-12">
         <span style={{ flexShrink: 0 }}>⚠</span>
-        <span>This analysis is for educational trade planning only. It does not constitute financial advice or trading signals. All trading involves significant risk of loss. Cinder Vault Enterprises LLC is not a registered investment advisor. You are solely responsible for your trading decisions.</span>
+        <span>{t("analysis.disclaimer")}</span>
       </div>
     </div>
   );
@@ -684,6 +657,7 @@ function AnalysisPanel({ analysis, news }) {
 // STOCK CARD
 // ─────────────────────────────────────────────────────────────────
 function StockCard({ ticker, onRemove }) {
+  const { t, lang, locale } = useLang();
   const [quote,      setQuote]      = useState(null);
   const [news,       setNews]       = useState([]);
   const [analysis,   setAnalysis]   = useState(null);
@@ -697,7 +671,7 @@ function StockCard({ ticker, onRemove }) {
     setLoading(true); setError(""); setAnalysis(null);
     const [q, n] = await Promise.all([fetchQuote(ticker), fetchNews(ticker)]);
     if (!q) {
-      setError(`No data found for ${ticker}. Check the symbol.`);
+      setError(ticker); // rendered via t("card.noData") so it follows the active language
       setLoading(false);
       return;
     }
@@ -709,20 +683,20 @@ function StockCard({ ticker, onRemove }) {
     setAiLoading(true); setAnalysis(null);
     if (!expanded) setExpanded(true);
     const fallback = {
-      newsSummary: "AI analysis temporarily unavailable. Check your connection or API configuration.",
+      newsSummary: t("fallback.newsSummary"),
       catalystType: "No Real Catalyst", catalystScore: 0,
-      catalystRationale: "Could not reach analysis engine.",
-      whyMoving: "Analysis unavailable.", avoid: true,
-      avoidReason: "Wait until analysis engine is available before considering any trade.",
+      catalystRationale: t("fallback.rationale"),
+      whyMoving: t("fallback.whyMoving"), avoid: true,
+      avoidReason: t("fallback.avoidReason"),
       watchZone: "—", entryLogic: "—", stopLossLogic: "—", takeProfitLogic: "—",
       rrEstimate: "—",
-      disciplineWarning: "Never trade without proper analysis. Wait for reliable data.",
-      keyRisk: "Data unavailable — do not trade.",
+      disciplineWarning: t("fallback.discipline"),
+      keyRisk: t("fallback.keyRisk"),
     };
-    const result = await runAnalysis(ticker, quote, news);
+    const result = await runAnalysis(ticker, quote, news, lang);
     setAnalysis(result || fallback);
     setAiLoading(false);
-  }, [quote, news, ticker, expanded]);
+  }, [quote, news, ticker, expanded, t, lang]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -739,7 +713,7 @@ function StockCard({ ticker, onRemove }) {
       <div className="scard-hdr" onClick={() => !loading && setExpanded(e => !e)}>
         <div className="flex items-start justify-between mb-10">
           <div>
-            <div className="ticker-lbl">{loading ? "Loading..." : (quote?.name || ticker)}</div>
+            <div className="ticker-lbl">{loading ? t("card.loading") : (quote?.name || ticker)}</div>
             <div className="flex items-center gap-10">
               <div className="price-xl" style={{ color: !quote ? T.muted : quote.change >= 0 ? T.green : T.red }}>
                 {loading
@@ -762,13 +736,13 @@ function StockCard({ ticker, onRemove }) {
             <div className="flex flex-col gap-6">
               <button className="btn btn-gold btn-sm" onClick={runAI} disabled={loading || aiLoading}>
                 {aiLoading ? <span className="spin" /> : "⚡"}
-                {aiLoading ? "Analyzing..." : "Analyze"}
+                {aiLoading ? t("card.analyzing") : t("card.analyze")}
               </button>
               <button className="btn btn-ghost btn-xs" onClick={load} disabled={loading} style={{ justifyContent: "center" }}>
-                {loading ? <span className="spin" /> : "↺ Refresh"}
+                {loading ? <span className="spin" /> : `↺ ${t("card.refresh")}`}
               </button>
               <button className="btn btn-xs" style={{ background: "rgba(240,72,72,.1)", color: T.red, border: "1px solid rgba(240,72,72,.2)", justifyContent: "center" }}
-                onClick={() => onRemove(ticker)}>✕ Remove</button>
+                onClick={() => onRemove(ticker)}>✕ {t("card.remove")}</button>
             </div>
           </div>
         </div>
@@ -776,19 +750,19 @@ function StockCard({ ticker, onRemove }) {
         {!loading && quote && (
           <div className="stats-row">
             <div className="spill">
-              <div className="spill-lbl">Ticker</div>
+              <div className="spill-lbl">{t("card.ticker")}</div>
               <div className="spill-val text-gold">{ticker}</div>
             </div>
             <div className="spill">
-              <div className="spill-lbl">Volume</div>
+              <div className="spill-lbl">{t("card.volume")}</div>
               <div className="spill-val">{(quote.volume / 1e6).toFixed(2)}M</div>
             </div>
             <div className="spill">
-              <div className="spill-lbl">Rel Vol</div>
+              <div className="spill-lbl">{t("card.relVol")}</div>
               <div className="spill-val" style={{ color: rvolColor }}>{quote.relVolume}x</div>
             </div>
             <div className="spill">
-              <div className="spill-lbl">Range</div>
+              <div className="spill-lbl">{t("card.range")}</div>
               <div className="spill-val" style={{ fontSize: 11 }}>${quote.low}–${quote.high}</div>
             </div>
           </div>
@@ -800,7 +774,7 @@ function StockCard({ ticker, onRemove }) {
               <CatBadge type={analysis.catalystType} />
               {analysis.avoid && (
                 <div className="cat-badge" style={{ color: T.red, background: "rgba(240,72,72,.08)", borderColor: "rgba(240,72,72,.35)" }}>
-                  <span>🚫</span><span>AVOID</span>
+                  <span>🚫</span><span>{t("card.avoid")}</span>
                 </div>
               )}
             </div>
@@ -816,18 +790,18 @@ function StockCard({ ticker, onRemove }) {
 
         {error && (
           <div style={{ color: T.red, fontSize: 12, display: "flex", alignItems: "center", gap: 6 }}>
-            <span>⚠</span><span>{error}</span>
+            <span>⚠</span><span>{t("card.noData", { ticker: error })}</span>
           </div>
         )}
         {refreshed && !loading && (
           <div style={{ fontSize: 9, color: T.muted, marginTop: 8, fontFamily: "IBM Plex Mono,monospace" }}>
-            Updated {refreshed.toLocaleTimeString()}
+            {t("card.updated", { time: refreshed.toLocaleTimeString(locale) })}
           </div>
         )}
       </div>
 
       <button className="expand-btn" onClick={() => setExpanded(e => !e)}>
-        {expanded ? "▲  Collapse Analysis" : "▼  Full AI Breakdown"}
+        {expanded ? `▲  ${t("card.collapse")}` : `▼  ${t("card.expand")}`}
       </button>
 
       {expanded && (
@@ -839,7 +813,7 @@ function StockCard({ ticker, onRemove }) {
               : (
                 <div className="text-center" style={{ padding: "28px 0", color: T.muted }}>
                   <div style={{ fontSize: 28, marginBottom: 10 }}>⚡</div>
-                  <div style={{ fontSize: 13 }}>Click <strong style={{ color: T.gold }}>Analyze</strong> to run the Catalyst Intelligence Engine</div>
+                  <div style={{ fontSize: 13 }}>{t("card.clickPre")} <strong style={{ color: T.gold }}>{t("card.analyze")}</strong> {t("card.clickPost")}</div>
                 </div>
               )
           }
@@ -853,10 +827,11 @@ function StockCard({ ticker, onRemove }) {
 // SCANNER PAGE
 // ─────────────────────────────────────────────────────────────────
 function ScannerPage({ user }) {
+  const t = useT();
   const [tickers, setTickers] = useState(() => LS.get("tickers", ["AAPL", "NVDA", "TSLA", "SPY"]));
   const [input, setInput] = useState("");
   const [saving, setSaving] = useState(false);
-  const [saveMsg, setSaveMsg] = useState("");
+  const [saveMsg, setSaveMsg] = useState(""); // translation key
 
   // Save tickers locally always
   useEffect(() => { LS.set("tickers", tickers); }, [tickers]);
@@ -872,20 +847,20 @@ function ScannerPage({ user }) {
   }, [user]);
 
   const saveWatchlist = async () => {
-    if (!user) { setSaveMsg("Sign in to save watchlists to your account"); setTimeout(() => setSaveMsg(""), 3000); return; }
+    if (!user) { setSaveMsg("scanner.signInToSave"); setTimeout(() => setSaveMsg(""), 3000); return; }
     setSaving(true);
     const sb = await getSupabase();
     await sb.from("watchlists").upsert({ user_id: user.id, tickers, updated_at: new Date().toISOString() });
-    setSaving(false); setSaveMsg("Watchlist saved ✓"); setTimeout(() => setSaveMsg(""), 2500);
+    setSaving(false); setSaveMsg("scanner.saved"); setTimeout(() => setSaveMsg(""), 2500);
   };
 
   const addTicker = (sym) => {
     const s = sym.trim().toUpperCase();
     if (!s || tickers.includes(s) || tickers.length >= 12) return;
-    setTickers(t => [...t, s]);
+    setTickers(prev => [...prev, s]);
     setInput("");
   };
-  const removeTicker = (sym) => setTickers(t => t.filter(x => x !== sym));
+  const removeTicker = (sym) => setTickers(prev => prev.filter(x => x !== sym));
 
   return (
     <div>
@@ -899,10 +874,10 @@ function ScannerPage({ user }) {
               Catalyst Intelligence Engine
             </div>
             <div style={{ fontFamily:"Bebas Neue,serif", fontSize:11, letterSpacing:"3px", color:T.gold, marginTop:3 }}>
-              Discipline. Patience. Positioning.
+              {t("tagline")}
             </div>
             <div style={{ fontSize:12, color:T.mutedLt, marginTop:5 }}>
-              Real-time news · AI catalyst scoring · Educational trade context · Not financial advice
+              {t("scanner.sub")}
             </div>
           </div>
         </div>
@@ -911,37 +886,37 @@ function ScannerPage({ user }) {
 
       <div className="disclaimer mb-16">
         <span style={{ flexShrink: 0 }}>◈</span>
-        <span>This tool is for educational trade planning only. It does not provide financial advice or trading signals. All trading involves risk of loss. Do not trade based solely on automated analysis.</span>
+        <span>{t("scanner.disclaimer")}</span>
       </div>
 
       {/* Ticker controls */}
       <div className="flex items-center gap-8 flex-wrap mb-16">
-        <input className="ticker-inp" placeholder="Add symbol..." value={input}
+        <input className="ticker-inp" placeholder={t("scanner.placeholder")} aria-label={t("scanner.placeholder")} value={input}
           onChange={e => setInput(e.target.value.toUpperCase())}
           onKeyDown={e => e.key === "Enter" && addTicker(input)} />
-        <button className="btn btn-gold btn-sm" onClick={() => addTicker(input)} disabled={!input.trim()}>＋ Add</button>
+        <button className="btn btn-gold btn-sm" onClick={() => addTicker(input)} disabled={!input.trim()}>＋ {t("scanner.add")}</button>
         <div className="flex gap-6 flex-wrap">
-          {QUICK_TICKERS.slice(0, 7).map(t => (
-            <button key={t}
-              className={`quick-btn ${tickers.includes(t) ? "on" : ""}`}
-              onClick={() => tickers.includes(t) ? removeTicker(t) : addTicker(t)}>{t}</button>
+          {QUICK_TICKERS.slice(0, 7).map(sym => (
+            <button key={sym}
+              className={`quick-btn ${tickers.includes(sym) ? "on" : ""}`}
+              onClick={() => tickers.includes(sym) ? removeTicker(sym) : addTicker(sym)}>{sym}</button>
           ))}
         </div>
         <button className="btn btn-outline btn-sm" onClick={saveWatchlist} disabled={saving}>
-          {saving ? <span className="spin" /> : "💾"} {saving ? "Saving..." : "Save Watchlist"}
+          {saving ? <span className="spin" /> : "💾"} {saving ? t("scanner.saving") : t("scanner.save")}
         </button>
-        {saveMsg && <span style={{ fontFamily: "IBM Plex Mono,monospace", fontSize: 10, color: saveMsg.includes("✓") ? T.green : T.orange }}>{saveMsg}</span>}
+        {saveMsg && <span style={{ fontFamily: "IBM Plex Mono,monospace", fontSize: 10, color: saveMsg === "scanner.saved" ? T.green : T.orange }}>{t(saveMsg)}</span>}
         <div style={{ fontFamily: "IBM Plex Mono,monospace", fontSize: 9, color: T.muted, marginLeft: "auto" }}>
-          {tickers.length}/12 active
+          {t("scanner.active", { n: tickers.length })}
         </div>
       </div>
 
       {/* Score legend */}
       <div className="legend-bar">
-        {SCORE_TIERS.map(t => (
-          <div key={t.label} className="legend-item">
-            <div className="legend-dot" style={{ background: t.color }} />
-            <span className="legend-txt">{t.min}–{t.max}: {t.label}</span>
+        {SCORE_TIERS.map(tier => (
+          <div key={tier.label} className="legend-item">
+            <div className="legend-dot" style={{ background: tier.color }} />
+            <span className="legend-txt">{tier.min}–{tier.max}: {t(tier.label)}</span>
           </div>
         ))}
       </div>
@@ -950,12 +925,12 @@ function ScannerPage({ user }) {
       {tickers.length === 0 ? (
         <div className="text-center" style={{ padding: "60px 0", color: T.muted }}>
           <div style={{ fontSize: 40, marginBottom: 12 }}>⚡</div>
-          <div style={{ fontSize: 15, color: T.mutedLt, marginBottom: 6 }}>No tickers in scanner</div>
-          <div style={{ fontSize: 13 }}>Add symbols above to begin</div>
+          <div style={{ fontSize: 15, color: T.mutedLt, marginBottom: 6 }}>{t("scanner.empty")}</div>
+          <div style={{ fontSize: 13 }}>{t("scanner.emptySub")}</div>
         </div>
       ) : (
         <div className="g-cards">
-          {tickers.map(t => <StockCard key={t} ticker={t} onRemove={removeTicker} />)}
+          {tickers.map(sym => <StockCard key={sym} ticker={sym} onRemove={removeTicker} />)}
         </div>
       )}
     </div>
@@ -966,11 +941,12 @@ function ScannerPage({ user }) {
 // PRICING / PAYMENT PAGE — PayPal
 // ─────────────────────────────────────────────────────────────────
 function PricingPage() {
+  const t = useT();
   const handleCheckout = (plan) => {
     if (!plan.paypalKey) return;
     const link = CONFIG[plan.paypalKey];
     if (!link || link.startsWith("YOUR_")) {
-      alert("PayPal not configured yet.\n\nSee the API Setup Guide tab for instructions.\n\nOnce you add your PayPal subscription links, customers can subscribe here.");
+      alert(t("pricing.notConfigured"));
       return;
     }
     window.open(link, "_blank");
@@ -985,13 +961,13 @@ function PricingPage() {
           Cinder Vault Momentum Catalyst
         </div>
         <div style={{ fontFamily: "Bebas Neue,serif", fontSize: 14, letterSpacing: "4px", color: T.gold, marginBottom: 8 }}>
-          Discipline. Patience. Positioning.
+          {t("tagline")}
         </div>
         <div style={{ fontFamily: "Bebas Neue,serif", fontSize: 18, letterSpacing: "3px", color: T.gold, marginBottom: 12 }}>
-          Choose Your Plan
+          {t("pricing.choose")}
         </div>
         <div style={{ fontSize: 12.5, color: T.muted, maxWidth: 500, margin: "0 auto", lineHeight: 1.6 }}>
-          Professional-grade catalyst intelligence for disciplined traders. Payments processed securely through PayPal — no credit card required, pay with your PayPal balance or any card.
+          {t("pricing.intro")}
         </div>
       </div>
 
@@ -999,9 +975,9 @@ function PricingPage() {
       <div style={{ background: "rgba(0,112,186,0.08)", border: "1px solid rgba(0,112,186,0.25)", borderRadius: 10, padding: "12px 18px", marginBottom: 24, display: "flex", alignItems: "center", gap: 12 }}>
         <div style={{ fontSize: 24, flexShrink: 0 }}>🅿</div>
         <div>
-          <div style={{ fontSize: 12.5, color: T.white, fontWeight: 600, marginBottom: 2 }}>Payments powered by PayPal</div>
+          <div style={{ fontSize: 12.5, color: T.white, fontWeight: 600, marginBottom: 2 }}>{t("pricing.poweredBy")}</div>
           <div style={{ fontSize: 11, color: T.muted, lineHeight: 1.5 }}>
-            Secure checkout · Buyer protection · Cancel anytime · No hidden fees · Pay with PayPal balance, credit card, or debit card
+            {t("pricing.trust")}
           </div>
         </div>
       </div>
@@ -1012,18 +988,18 @@ function PricingPage() {
           <div key={plan.id} className={`plan-card ${plan.highlight ? "highlight" : ""}`}>
             {plan.badge && (
               <div className="plan-badge">
-                <span className={`badge ${plan.id === "elite" ? "badge-purple" : "badge-gold"}`}>{plan.badge}</span>
+                <span className={`badge ${plan.id === "elite" ? "badge-purple" : "badge-gold"}`}>{t(`plan.${plan.id}.badge`)}</span>
               </div>
             )}
-            <div className="plan-name">{plan.name}</div>
+            <div className="plan-name">{t(`plan.${plan.id}.name`)}</div>
             <div className="plan-price">{plan.price}</div>
-            <div className="plan-period">{plan.period}</div>
-            <div className="plan-desc">{plan.desc}</div>
+            <div className="plan-period">{t(`plan.${plan.id}.period`)}</div>
+            <div className="plan-desc">{t(`plan.${plan.id}.desc`)}</div>
             <div className="plan-features">
-              {plan.features.map((f, i) => (
+              {Array.from({ length: plan.features }, (_, i) => (
                 <div key={i} className="plan-feat">
                   <span className="plan-feat-check">✓</span>
-                  <span>{f}</span>
+                  <span>{t(`plan.${plan.id}.f${i + 1}`)}</span>
                 </div>
               ))}
             </div>
@@ -1035,15 +1011,15 @@ function PricingPage() {
                   className={`btn btn-w ${plan.highlight ? "btn-gold" : "btn-outline"}`}
                   style={{ marginBottom: 8 }}
                   onClick={() => handleCheckout(plan)}>
-                  <span>🅿</span> {plan.cta}
+                  <span>🅿</span> {t(`plan.${plan.id}.cta`)}
                 </button>
                 <div style={{ fontSize: 9.5, color: T.muted, textAlign: "center", fontFamily: "IBM Plex Mono,monospace" }}>
-                  Secure checkout via PayPal · Cancel anytime
+                  {t("pricing.secureCancel")}
                 </div>
               </div>
             ) : (
               <button className="btn btn-w btn-outline" onClick={() => {}}>
-                {plan.cta}
+                {t(`plan.${plan.id}.cta`)}
               </button>
             )}
           </div>
@@ -1053,28 +1029,28 @@ function PricingPage() {
       {/* Annual savings */}
       <div className="card card-pad text-center mb-20">
         <div style={{ fontFamily: "Bebas Neue,serif", fontSize: 18, letterSpacing: "2px", color: T.white, marginBottom: 6 }}>
-          Annual Plans — Save 2 Months Free
+          {t("pricing.annualTitle")}
         </div>
         <div style={{ fontSize: 12, color: T.muted, marginBottom: 10 }}>
-          Pro annually: <strong style={{ color: T.gold }}>$150/yr</strong>
+          {t("pricing.annualPro")} <strong style={{ color: T.gold }}>$150{t("pricing.perYear")}</strong>
           <span style={{ color: T.muted, margin: "0 10px" }}>·</span>
-          Elite annually: <strong style={{ color: T.gold }}>$390/yr</strong>
+          {t("pricing.annualElite")} <strong style={{ color: T.gold }}>$390{t("pricing.perYear")}</strong>
         </div>
         <div style={{ fontSize: 11, color: T.muted }}>
-          Contact us at <span style={{ color: T.gold }}>billing@cindervaultpro.com</span> to set up annual billing via PayPal invoice
+          {t("pricing.contactPre")} <span style={{ color: T.gold }}>billing@cindervaultpro.com</span> {t("pricing.contactPost")}
         </div>
       </div>
 
       {/* How PayPal works */}
       <div className="card card-pad mb-20">
         <div style={{ fontFamily: "Bebas Neue,serif", fontSize: 16, letterSpacing: "2px", color: T.white, marginBottom: 14 }}>
-          How Subscription Works
+          {t("pricing.howTitle")}
         </div>
         <div className="g3">
           {[
-            { step: "1", title: "Click Subscribe", desc: "Click the PayPal button on your chosen plan. You'll be taken to PayPal's secure checkout." },
-            { step: "2", title: "Pay with PayPal", desc: "Use your PayPal balance, credit card, or debit card. PayPal Buyer Protection covers your payment." },
-            { step: "3", title: "Instant Access", desc: "Your account is activated immediately. Log in here to access all Pro or Elite features." },
+            { step: "1", title: t("pricing.how1t"), desc: t("pricing.how1d") },
+            { step: "2", title: t("pricing.how2t"), desc: t("pricing.how2d") },
+            { step: "3", title: t("pricing.how3t"), desc: t("pricing.how3d") },
           ].map(s => (
             <div key={s.step} style={{ display: "flex", gap: 10 }}>
               <div style={{ width: 26, height: 26, borderRadius: 7, background: T.goldGlow, border: `1px solid ${T.goldDk}`, display: "flex", alignItems: "center", justifyContent: "center", fontFamily: "IBM Plex Mono,monospace", fontSize: 12, color: T.gold, flexShrink: 0 }}>{s.step}</div>
@@ -1091,11 +1067,11 @@ function PricingPage() {
       <div style={{ background: T.surface, border: `1px solid ${T.border}`, borderRadius: 10, padding: "14px 18px", marginBottom: 20, display: "flex", alignItems: "flex-start", gap: 12 }}>
         <div style={{ fontSize: 20, flexShrink: 0 }}>↩</div>
         <div>
-          <div style={{ fontSize: 13, fontWeight: 600, color: T.white, marginBottom: 4 }}>Cancel Anytime — No Questions Asked</div>
+          <div style={{ fontSize: 13, fontWeight: 600, color: T.white, marginBottom: 4 }}>{t("pricing.cancelTitle")}</div>
           <div style={{ fontSize: 12, color: T.muted, lineHeight: 1.55 }}>
-            You can cancel your subscription at any time directly from your PayPal account under
-            <strong style={{ color: T.mutedLt }}> Settings → Payments → Manage Automatic Payments</strong>.
-            Your access continues until the end of the current billing period.
+            {t("pricing.cancelPre")}
+            <strong style={{ color: T.mutedLt }}> {t("pricing.cancelPath")}</strong>.
+            {" "}{t("pricing.cancelPost")}
           </div>
         </div>
       </div>
@@ -1103,9 +1079,9 @@ function PricingPage() {
       {/* Trust signals */}
       <div className="g3 mb-20">
         {[
-          { icon: "🔒", title: "Secure Payments", desc: "All payments processed by PayPal. We never see or store your card details." },
-          { icon: "🛡", title: "PayPal Protection", desc: "Every payment is covered by PayPal Buyer Protection for peace of mind." },
-          { icon: "📊", title: "Educational Only", desc: "Not financial advice. Built to improve discipline, not predict markets." },
+          { icon: "🔒", title: t("pricing.trust1t"), desc: t("pricing.trust1d") },
+          { icon: "🛡", title: t("pricing.trust2t"), desc: t("pricing.trust2d") },
+          { icon: "📊", title: t("pricing.trust3t"), desc: t("pricing.trust3d") },
         ].map(s => (
           <div key={s.title} className="card card-pad text-center">
             <div style={{ fontSize: 24, marginBottom: 8 }}>{s.icon}</div>
@@ -1118,7 +1094,7 @@ function PricingPage() {
       {/* Legal disclaimer */}
       <div className="disclaimer">
         <span style={{ flexShrink: 0 }}>⚠</span>
-        <span>Cinder Vault Momentum Catalyst is a subscription-based educational tool. It does not provide investment advice, trading signals, or guarantees of profit. Trading involves significant risk of loss. Past results are not indicative of future performance. Cinder Vault Enterprises LLC is not a registered investment advisor. All trading decisions are your sole responsibility. Subscription fees are non-refundable except where required by law.</span>
+        <span>{t("pricing.disclaimer")}</span>
       </div>
     </div>
   );
@@ -1128,79 +1104,80 @@ function PricingPage() {
 // API SETUP GUIDE
 // ─────────────────────────────────────────────────────────────────
 function SetupGuidePage() {
+  const t = useT();
   const steps = [
     {
       num: "1",
-      title: "Finnhub API — Stock News",
-      desc: "Used for real-time company news headlines and summaries.",
+      title: t("setup.s1.title"),
+      desc: t("setup.s1.desc"),
       actions: [
-        { label: "Status", text: "✓ Connected — Key active", isConnected: true },
-        { label: "Key", code: `FINNHUB_KEY: "${CONFIG.FINNHUB_KEY.slice(0,12)}...${CONFIG.FINNHUB_KEY.slice(-4)}"` },
-        { label: "Free tier", text: "60 calls/minute — more than enough" },
+        { label: t("setup.s1.status"), text: t("setup.s1.statusText"), isConnected: true },
+        { label: t("setup.s1.key"), code: `FINNHUB_KEY: "${CONFIG.FINNHUB_KEY.slice(0,12)}...${CONFIG.FINNHUB_KEY.slice(-4)}"` },
+        { label: t("setup.s1.freeTier"), text: t("setup.s1.freeTierText") },
       ],
-      note: "Your Finnhub key is active and pulling live news for all tickers.",
+      note: t("setup.s1.note"),
       ready: true,
     },
     {
       num: "2",
-      title: "Anthropic API — AI Catalyst Analysis",
-      desc: "Powers the full catalyst breakdown, trade context, and discipline warnings.",
+      title: t("setup.s2.title"),
+      desc: t("setup.s2.desc"),
       actions: [
-        { label: "Go to", link: "https://console.anthropic.com", text: "console.anthropic.com" },
-        { label: "Create account and go to API Keys" },
-        { label: "Create a new API key" },
-        { label: "The artifact already uses this automatically via Claude" },
+        { label: t("setup.goTo"), link: "https://console.anthropic.com", text: "console.anthropic.com" },
+        { label: t("setup.s2.a2") },
+        { label: t("setup.s2.a3") },
+        { label: t("setup.s2.a4") },
       ],
-      note: "This artifact runs Claude directly — no key needed in the CONFIG for the artifact version. If you deploy as a standalone app, add ANTHROPIC_KEY to your server environment.",
+      note: t("setup.s2.note"),
       ready: true,
     },
     {
       num: "3",
-      title: "Supabase — Database &amp; Auth (Free tier available)",
-      desc: "Persistent watchlists, user accounts, saved analysis history, and subscription management.",
+      title: t("setup.s3.title"),
+      desc: t("setup.s3.desc"),
       actions: [
-        { label: "Go to", link: "https://supabase.com", text: "supabase.com" },
-        { label: "Create a new project (free tier is fine to start)" },
-        { label: "Go to Settings → API" },
-        { label: "Copy Project URL and anon public key" },
-        { label: "Replace in code", code: 'SUPABASE_URL: "YOUR_SUPABASE_URL",\nSUPABASE_ANON: "YOUR_SUPABASE_ANON_KEY"' },
-        { label: "Run SQL below to create tables", code: `CREATE TABLE watchlists (\n  id uuid DEFAULT gen_random_uuid() PRIMARY KEY,\n  user_id uuid REFERENCES auth.users,\n  tickers text[],\n  updated_at timestamptz DEFAULT now()\n);\n\nCREATE TABLE analyses (\n  id uuid DEFAULT gen_random_uuid() PRIMARY KEY,\n  user_id uuid REFERENCES auth.users,\n  symbol text,\n  analysis jsonb,\n  created_at timestamptz DEFAULT now()\n);` },
+        { label: t("setup.goTo"), link: "https://supabase.com", text: "supabase.com" },
+        { label: t("setup.s3.a2") },
+        { label: t("setup.s3.a3") },
+        { label: t("setup.s3.a4") },
+        { label: t("setup.replace"), code: 'SUPABASE_URL: "YOUR_SUPABASE_URL",\nSUPABASE_ANON: "YOUR_SUPABASE_ANON_KEY"' },
+        { label: t("setup.s3.a6"), code: `CREATE TABLE watchlists (\n  id uuid DEFAULT gen_random_uuid() PRIMARY KEY,\n  user_id uuid REFERENCES auth.users,\n  tickers text[],\n  updated_at timestamptz DEFAULT now()\n);\n\nCREATE TABLE analyses (\n  id uuid DEFAULT gen_random_uuid() PRIMARY KEY,\n  user_id uuid REFERENCES auth.users,\n  symbol text,\n  analysis jsonb,\n  created_at timestamptz DEFAULT now()\n);` },
       ],
-      note: "Install supabase-js: npm install @supabase/supabase-js, then replace the stub supabase object in the code with createClient().",
+      note: t("setup.s3.note"),
       ready: false,
     },
     {
       num: "4",
-      title: "PayPal — Subscription Payments",
-      desc: "Handles the $15/month Pro and $39/month Elite recurring subscriptions.",
+      title: t("setup.s4.title"),
+      desc: t("setup.s4.desc"),
       actions: [
-        { label: "Go to", link: "https://paypal.com", text: "paypal.com" },
-        { label: "Sign in to your PayPal Business account (or create one — it's free)" },
-        { label: "Go to", link: "https://www.paypal.com/buttons/", text: "paypal.com/buttons" },
-        { label: "Click", text: "Subscribe Button" },
-        { label: "Set up Pro button — Service name: Cinder Vault Pro, Price: $15.00, Billing cycle: Monthly" },
-        { label: "Click Get Code, then copy the hosted button URL from the link" },
-        { label: "Repeat for Elite — Service name: Cinder Vault Elite, Price: $39.00, Monthly" },
-        { label: "Replace in code", code: 'PAYPAL_PRO_LINK:   "https://www.paypal.com/webapps/billing/plans/subscribe?plan_id=YOUR_PRO_ID",\nPAYPAL_ELITE_LINK: "https://www.paypal.com/webapps/billing/plans/subscribe?plan_id=YOUR_ELITE_ID"' },
+        { label: t("setup.goTo"), link: "https://paypal.com", text: "paypal.com" },
+        { label: t("setup.s4.a2") },
+        { label: t("setup.goTo"), link: "https://www.paypal.com/buttons/", text: "paypal.com/buttons" },
+        { label: t("setup.s4.click"), text: t("setup.s4.subscribeButton") },
+        { label: t("setup.s4.a5") },
+        { label: t("setup.s4.a6") },
+        { label: t("setup.s4.a7") },
+        { label: t("setup.replace"), code: 'PAYPAL_PRO_LINK:   "https://www.paypal.com/webapps/billing/plans/subscribe?plan_id=YOUR_PRO_ID",\nPAYPAL_ELITE_LINK: "https://www.paypal.com/webapps/billing/plans/subscribe?plan_id=YOUR_ELITE_ID"' },
       ],
-      note: "PayPal automatically handles recurring billing, cancellations, and refunds. No extra code needed. Payouts go directly to your PayPal business account and can be transferred to your bank.",
+      note: t("setup.s4.note"),
       ready: false,
     },
     {
       num: "5",
-      title: "Where to Deploy",
-      desc: "Recommended hosting for this app.",
+      title: t("setup.s5.title"),
+      desc: t("setup.s5.desc"),
       actions: [
-        { label: "Option A (Best for beginners):", text: "Vercel — vercel.com", link: "https://vercel.com" },
-        { label: "Push code to GitHub, connect repo to Vercel, deploy in 2 minutes. Free tier handles thousands of users." },
-        { label: "Option B (More control):", text: "Netlify — netlify.com", link: "https://netlify.com" },
-        { label: "Same workflow as Vercel. Also free tier." },
-        { label: "Option C (Full stack):", text: "Railway — railway.app", link: "https://railway.app" },
-        { label: "Use if you add a backend server for Stripe webhooks and auth." },
-        { label: "Domain:", text: "Namecheap — namecheap.com", link: "https://namecheap.com" },
-        { label: "Buy cindervault.com or cindervaultpro.com — around $10-15/yr. Connect to Vercel for free." },
+        { label: t("setup.s5.optA"), text: "Vercel — vercel.com", link: "https://vercel.com" },
+        { label: t("setup.s5.optAText") },
+        { label: t("setup.s5.optB"), text: "Netlify — netlify.com", link: "https://netlify.com" },
+        { label: t("setup.s5.optBText") },
+        { label: t("setup.s5.optC"), text: "Railway — railway.app", link: "https://railway.app" },
+        { label: t("setup.s5.optCText") },
+        { label: t("setup.s5.domain"), text: "Namecheap — namecheap.com", link: "https://namecheap.com" },
+        { label: t("setup.s5.domainText") },
       ],
-      note: "For launch: GitHub → Vercel → Namecheap domain. Total cost under $15/year for hosting.",
+      note: t("setup.s5.note"),
       ready: false,
     },
   ];
@@ -1209,10 +1186,10 @@ function SetupGuidePage() {
     <div className="fade">
       <div className="mb-20">
         <div style={{ fontFamily: "Bebas Neue,serif", fontSize: 28, letterSpacing: "3px", color: T.white, marginBottom: 6 }}>
-          API Setup &amp; Deployment Guide
+          {t("setup.title")}
         </div>
         <div style={{ fontSize: 12, color: T.muted }}>
-          Everything you need to take this from artifact to live product
+          {t("setup.sub")}
         </div>
       </div>
 
@@ -1222,7 +1199,7 @@ function SetupGuidePage() {
           <div style={{ flex: 1 }}>
             <div className="flex items-center gap-10 mb-4">
               <div className="step-title">{step.title}</div>
-              {step.ready && <span className="badge badge-green">✓ Auto-configured</span>}
+              {step.ready && <span className="badge badge-green">{t("setup.autoConfigured")}</span>}
             </div>
             <div className="step-desc mb-8">{step.desc}</div>
             <div style={{ display: "flex", flexDirection: "column", gap: 5 }}>
@@ -1247,21 +1224,21 @@ function SetupGuidePage() {
 
       {/* Launch checklist */}
       <div className="card card-pad mt-20">
-        <div className="card-title mb-12">Launch Checklist</div>
+        <div className="card-title mb-12">{t("setup.checklist")}</div>
         {[
-          { done: false, item: "Get Finnhub API key and add to CONFIG.FINNHUB_KEY" },
-          { done: true,  item: "Anthropic API — already works in this artifact" },
-          { done: false, item: "Create Supabase project and run table SQL" },
-          { done: false, item: "Create PayPal Business account" },
-          { done: false, item: "Create Pro subscription button ($15/mo) and copy link" },
-          { done: false, item: "Create Elite subscription button ($39/mo) and copy link" },
-          { done: false, item: "Add both PayPal links to CONFIG.PAYPAL_PRO_LINK and CONFIG.PAYPAL_ELITE_LINK" },
-          { done: false, item: "Push code to GitHub" },
-          { done: false, item: "Deploy to Vercel (free, 2 minutes)" },
-          { done: false, item: "Connect custom domain from Namecheap" },
-          { done: false, item: "Test payment flow end-to-end in Stripe test mode" },
-          { done: false, item: "Add privacy policy and terms of service pages" },
-          { done: false, item: "Launch and get first 10 users for free" },
+          { done: false, item: t("setup.c1") },
+          { done: true,  item: t("setup.c2") },
+          { done: false, item: t("setup.c3") },
+          { done: false, item: t("setup.c4") },
+          { done: false, item: t("setup.c5") },
+          { done: false, item: t("setup.c6") },
+          { done: false, item: t("setup.c7") },
+          { done: false, item: t("setup.c8") },
+          { done: false, item: t("setup.c9") },
+          { done: false, item: t("setup.c10") },
+          { done: false, item: t("setup.c11") },
+          { done: false, item: t("setup.c12") },
+          { done: false, item: t("setup.c13") },
         ].map((c, i) => (
           <div key={i} className="flex items-start gap-10 mb-8" style={{ fontSize: 12.5 }}>
             <span style={{ color: c.done ? T.green : T.muted, flexShrink: 0, marginTop: 1 }}>{c.done ? "✓" : "○"}</span>
@@ -1280,15 +1257,16 @@ function SetupGuidePage() {
 // ADMIN BACK OFFICE
 // ─────────────────────────────────────────────────────────────────
 function AdminPage({ user }) {
+  const { t, locale } = useLang();
   const [stats, setStats] = useState({ users: 0, analyses: 0, watchlists: 0 });
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [psych, setPsych] = useState([
-    "Avoid FOMO. The market will always be there.",
-    "Your job is not to trade. Your job is to wait for your setup.",
-    "After two losses, stop trading for the day.",
-    "No revenge trading. The market owes you nothing.",
-    "Protect capital first. Profit comes second.",
+  const [psych, setPsych] = useState(() => [
+    t("admin.psych1"),
+    t("admin.psych2"),
+    t("admin.psych3"),
+    t("admin.psych4"),
+    t("admin.psych5"),
   ]);
   const [newMsg, setNewMsg] = useState("");
   const [activeTab, setActiveTab] = useState("overview");
@@ -1315,7 +1293,7 @@ function AdminPage({ user }) {
         setUsers(wRes.data?.map((w, i) => ({
           id: w.user_id || `user-${i}`,
           tickers: w.tickers || [],
-          lastActive: w.updated_at ? new Date(w.updated_at).toLocaleDateString() : "Unknown",
+          lastActive: w.updated_at || null, // formatted at render time in the active locale
         })) || []);
       } catch {}
       setLoading(false);
@@ -1326,12 +1304,12 @@ function AdminPage({ user }) {
     <div className="page fade">
       <div style={{ display:"flex", flexDirection:"column", alignItems:"center", justifyContent:"center", padding:"80px 0", gap:16 }}>
         <div style={{ fontSize:48 }}>🔐</div>
-        <div style={{ fontFamily:"Bebas Neue,serif", fontSize:28, letterSpacing:"3px", color:T.red }}>Access Denied</div>
+        <div style={{ fontFamily:"Bebas Neue,serif", fontSize:28, letterSpacing:"3px", color:T.red }}>{t("admin.accessDenied")}</div>
         <div style={{ fontSize:13, color:T.mutedLt, textAlign:"center", maxWidth:400 }}>
-          This area requires admin credentials. Sign in with your admin account to access the back office.
+          {t("admin.accessDeniedText")}
         </div>
         <div style={{ fontFamily:"IBM Plex Mono,monospace", fontSize:11, color:T.muted }}>
-          Current user: {user?.email || "Not signed in"}
+          {t("admin.currentUser", { email: user?.email || t("admin.notSignedIn") })}
         </div>
       </div>
     </div>
@@ -1342,18 +1320,18 @@ function AdminPage({ user }) {
       <div className="ph">
         <div>
           <div style={{ display:"flex", alignItems:"center", gap:12 }}>
-            <div className="page-title">Admin Back Office</div>
-            <span style={{ background:"rgba(159,122,234,.15)", border:"1px solid rgba(159,122,234,.35)", color:"#c4b5fd", fontSize:9, padding:"3px 9px", borderRadius:5, fontFamily:"IBM Plex Mono,monospace", letterSpacing:"1.5px", textTransform:"uppercase" }}>OWNER</span>
+            <div className="page-title">{t("admin.title")}</div>
+            <span style={{ background:"rgba(159,122,234,.15)", border:"1px solid rgba(159,122,234,.35)", color:"#c4b5fd", fontSize:9, padding:"3px 9px", borderRadius:5, fontFamily:"IBM Plex Mono,monospace", letterSpacing:"1.5px", textTransform:"uppercase" }}>{t("admin.owner")}</span>
           </div>
-          <div className="page-sub">Cinder Vault Enterprises LLC — Dashboard</div>
+          <div className="page-sub">Cinder Vault Enterprises LLC — {t("admin.dashboard")}</div>
         </div>
       </div>
 
       {/* Admin tabs */}
       <div className="tabs mb-20">
-        {["overview","users","messages","api-status","api-setup"].map(t => (
-          <button key={t} className={`tab ${activeTab === t ? "active" : ""}`} onClick={() => setActiveTab(t)}>
-            {t === "overview" ? "📊 Overview" : t === "users" ? "👥 Users" : t === "messages" ? "💬 Messages" : t === "api-status" ? "🔌 API Status" : "⚙ Setup Guide"}
+        {["overview","users","messages","api-status","api-setup"].map(id => (
+          <button key={id} className={`tab ${activeTab === id ? "active" : ""}`} onClick={() => setActiveTab(id)}>
+            {id === "overview" ? `📊 ${t("admin.tab.overview")}` : id === "users" ? `👥 ${t("admin.tab.users")}` : id === "messages" ? `💬 ${t("admin.tab.messages")}` : id === "api-status" ? `🔌 ${t("admin.tab.apiStatus")}` : `⚙ ${t("admin.tab.setup")}`}
           </button>
         ))}
       </div>
@@ -1362,10 +1340,10 @@ function AdminPage({ user }) {
         <div className="fade">
           <div className="g4 mb-20">
             {[
-              { l:"Total Users",    v: loading ? "..." : stats.users,     c:T.gold,  sub:"Registered accounts" },
-              { l:"AI Analyses Run",v: loading ? "..." : stats.analyses,  c:T.green, sub:"Total catalyst runs" },
-              { l:"Watchlists",     v: loading ? "..." : stats.watchlists,c:T.blue,  sub:"Saved watchlists" },
-              { l:"App Version",    v:"2.0",                               c:T.purple,sub:"CIE v2.0 — Live" },
+              { l:t("admin.totalUsers"),  v: loading ? "..." : stats.users,     c:T.gold,  sub:t("admin.totalUsersSub") },
+              { l:t("admin.analysesRun"), v: loading ? "..." : stats.analyses,  c:T.green, sub:t("admin.analysesRunSub") },
+              { l:t("admin.watchlists"),  v: loading ? "..." : stats.watchlists,c:T.blue,  sub:t("admin.watchlistsSub") },
+              { l:t("admin.appVersion"),  v:"2.0",                               c:T.purple,sub:t("admin.appVersionSub") },
             ].map(s => (
               <div key={s.l} className="stat" style={{"--a":s.c}}>
                 <div className="stat-label">{s.l}</div>
@@ -1377,12 +1355,12 @@ function AdminPage({ user }) {
 
           <div className="g2">
             <div className="card card-pad">
-              <div className="card-title mb-14">Revenue Summary</div>
+              <div className="card-title mb-14">{t("admin.revenue")}</div>
               {[
-                { l:"Pro Plan ($15/mo)",   v:"PayPal Active",  c:T.green },
-                { l:"Elite Plan ($39/mo)", v:"PayPal Active",  c:T.green },
-                { l:"Annual Pro",          v:"Invoice based",  c:T.gold  },
-                { l:"Annual Elite",        v:"Invoice based",  c:T.gold  },
+                { l:t("admin.proPlan"),     v:t("admin.paypalActive"),  c:T.green },
+                { l:t("admin.elitePlan"),   v:t("admin.paypalActive"),  c:T.green },
+                { l:t("admin.annualPro"),   v:t("admin.invoiceBased"),  c:T.gold  },
+                { l:t("admin.annualElite"), v:t("admin.invoiceBased"),  c:T.gold  },
               ].map(r => (
                 <div key={r.l} className="flex justify-between mb-10" style={{ fontSize:13 }}>
                   <span style={{ color:T.mutedLt }}>{r.l}</span>
@@ -1391,19 +1369,19 @@ function AdminPage({ user }) {
               ))}
               <div className="sep" />
               <div style={{ fontSize:11, color:T.muted }}>
-                View full transaction history at <span style={{ color:T.blue }}>paypal.com/activity</span>
+                {t("admin.viewHistory")} <span style={{ color:T.blue }}>paypal.com/activity</span>
               </div>
             </div>
 
             <div className="card card-pad">
-              <div className="card-title mb-14">System Health</div>
+              <div className="card-title mb-14">{t("admin.health")}</div>
               {[
-                { l:"Yahoo Finance API",  v:"Live", c:T.green  },
-                { l:"Finnhub News API",   v:"Connected", c:T.green },
-                { l:"Anthropic AI",       v:"Active", c:T.green  },
-                { l:"Supabase Database",  v:"Connected", c:T.green },
-                { l:"PayPal Payments",    v:"Live", c:T.green  },
-                { l:"Domain",             v:"cindervaultpro.com", c:T.gold },
+                { l:t("admin.svc.yahoo"),     v:t("admin.status.live"),      c:T.green },
+                { l:t("admin.svc.finnhub"),   v:t("admin.status.connected"), c:T.green },
+                { l:t("admin.svc.anthropic"), v:t("admin.status.active"),    c:T.green },
+                { l:t("admin.svc.supabase"),  v:t("admin.status.connected"), c:T.green },
+                { l:t("admin.svc.paypal"),    v:t("admin.status.live"),      c:T.green },
+                { l:t("admin.svc.domain"),    v:"cindervaultpro.com",        c:T.gold  },
               ].map(r => (
                 <div key={r.l} className="flex justify-between mb-10" style={{ fontSize:13 }}>
                   <span style={{ color:T.mutedLt }}>{r.l}</span>
@@ -1422,30 +1400,30 @@ function AdminPage({ user }) {
         <div className="fade">
           <div className="card" style={{ padding:0, overflow:"hidden" }}>
             <div style={{ padding:"16px 18px", borderBottom:`1px solid ${T.border}` }}>
-              <div className="card-title">Registered Users</div>
-              <div className="card-sub">{loading ? "Loading..." : `${users.length} users with saved watchlists`}</div>
+              <div className="card-title">{t("admin.registeredUsers")}</div>
+              <div className="card-sub">{loading ? t("admin.loading") : t("admin.usersCount", { n: users.length })}</div>
             </div>
             {loading ? (
               <div className="flex items-center justify-center" style={{ padding:40, gap:10, color:T.muted }}>
-                <span className="spin" /> Loading user data...
+                <span className="spin" /> {t("admin.loadingUsers")}
               </div>
             ) : users.length === 0 ? (
               <div style={{ padding:40, textAlign:"center", color:T.muted, fontSize:13 }}>
-                No users with saved watchlists yet. Once users sign up and save watchlists they appear here.
+                {t("admin.noUsers")}
               </div>
             ) : (
               <table className="tbl">
-                <thead><tr><th>User ID</th><th>Tickers</th><th>Last Active</th></tr></thead>
+                <thead><tr><th>{t("admin.colUserId")}</th><th>{t("admin.colTickers")}</th><th>{t("admin.colLastActive")}</th></tr></thead>
                 <tbody>
                   {users.map(u => (
                     <tr key={u.id}>
                       <td className="mono" style={{ fontSize:11, color:T.mutedLt }}>{u.id?.slice(0,20)}...</td>
                       <td>
                         <div className="flex flex-wrap gap-4">
-                          {u.tickers.map(t => <span key={t} className="badge badge-gold" style={{ fontSize:9 }}>{t}</span>)}
+                          {u.tickers.map(sym => <span key={sym} className="badge badge-gold" style={{ fontSize:9 }}>{sym}</span>)}
                         </div>
                       </td>
-                      <td style={{ fontSize:12, color:T.muted }}>{u.lastActive}</td>
+                      <td style={{ fontSize:12, color:T.muted }}>{u.lastActive ? new Date(u.lastActive).toLocaleDateString(locale) : t("admin.unknown")}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -1458,8 +1436,8 @@ function AdminPage({ user }) {
       {activeTab === "messages" && (
         <div className="fade">
           <div className="card card-pad">
-            <div className="card-title mb-4">Psychology Message Library</div>
-            <div className="card-sub mb-16">These messages display to users in the scanner. Edit or add new ones below.</div>
+            <div className="card-title mb-4">{t("admin.psychTitle")}</div>
+            <div className="card-sub mb-16">{t("admin.psychSub")}</div>
             <div style={{ maxHeight:400, overflowY:"auto", marginBottom:16 }}>
               {psych.map((msg, i) => (
                 <div key={i} className="flex items-start gap-10 mb-8"
@@ -1467,16 +1445,16 @@ function AdminPage({ user }) {
                   <div style={{ fontFamily:"IBM Plex Mono,monospace", fontSize:10, color:T.goldDk, flexShrink:0, marginTop:2 }}>{String(i+1).padStart(2,"0")}</div>
                   <div style={{ flex:1, fontSize:12.5, color:T.mutedLt, lineHeight:1.5 }}>"{msg}"</div>
                   <button className="btn btn-xs" style={{ background:"rgba(240,72,72,.1)", color:T.red, border:"1px solid rgba(240,72,72,.2)", flexShrink:0, padding:"3px 8px" }}
-                    onClick={() => setPsych(p => p.filter((_,j) => j !== i))}>✕</button>
+                    onClick={() => setPsych(p => p.filter((_,j) => j !== i))} aria-label={t("admin.remove")} title={t("admin.remove")}>✕</button>
                 </div>
               ))}
             </div>
             <div className="flex gap-10">
-              <input className="inp" placeholder="Add new psychology message..." value={newMsg}
+              <input className="inp" placeholder={t("admin.psychPlaceholder")} aria-label={t("admin.psychPlaceholder")} value={newMsg}
                 onChange={e => setNewMsg(e.target.value)} style={{ flex:1 }}
                 onKeyDown={e => e.key === "Enter" && newMsg && (setPsych(p => [...p, newMsg]), setNewMsg(""))} />
               <button className="btn btn-gold btn-sm"
-                onClick={() => { if(newMsg){ setPsych(p => [...p, newMsg]); setNewMsg(""); } }}>Add</button>
+                onClick={() => { if(newMsg){ setPsych(p => [...p, newMsg]); setNewMsg(""); } }}>{t("admin.add")}</button>
             </div>
           </div>
         </div>
@@ -1486,12 +1464,12 @@ function AdminPage({ user }) {
         <div className="fade">
           <div className="g2">
             {[
-              { name:"Finnhub News API", key: CONFIG.FINNHUB_KEY, status:"Connected", url:"finnhub.io", desc:"Real-time company news headlines and summaries for all tickers.", color:T.green },
-              { name:"Anthropic Claude AI", key:"Auto-configured", status:"Active", url:"console.anthropic.com", desc:"Powers the full catalyst breakdown, trade context, and discipline warnings.", color:T.green },
-              { name:"Supabase Database", key: CONFIG.SUPABASE_URL, status:"Connected", url:"supabase.com", desc:"User authentication, saved watchlists, and analysis history.", color:T.green },
-              { name:"Yahoo Finance", key:"No key required", status:"Live", url:"finance.yahoo.com", desc:"Live price data, volume, day range, and 5-day price history for all symbols.", color:T.green },
-              { name:"PayPal Pro", key: CONFIG.PAYPAL_PRO_LINK?.includes("GAXKVRGYQ8UVY") ? "Button ID: GAXKVRGYQ8UVY" : "Not configured", status: CONFIG.PAYPAL_PRO_LINK?.includes("GAXKVRGYQ8UVY") ? "Active" : "Pending", url:"paypal.com", desc:"$15/month Pro subscription checkout button.", color: CONFIG.PAYPAL_PRO_LINK?.includes("GAXKVRGYQ8UVY") ? T.green : T.orange },
-              { name:"PayPal Elite", key: CONFIG.PAYPAL_ELITE_LINK?.includes("2JBDDQK3DG98G") ? "Button ID: 2JBDDQK3DG98G" : "Not configured", status: CONFIG.PAYPAL_ELITE_LINK?.includes("2JBDDQK3DG98G") ? "Active" : "Pending", url:"paypal.com", desc:"$39/month Elite subscription checkout button.", color: CONFIG.PAYPAL_ELITE_LINK?.includes("2JBDDQK3DG98G") ? T.green : T.orange },
+              { name:"Finnhub News API", key: CONFIG.FINNHUB_KEY, status:t("admin.status.connected"), url:"finnhub.io", desc:t("admin.api.finnhubDesc"), color:T.green },
+              { name:"Anthropic Claude AI", key:t("admin.api.autoConfigured"), status:t("admin.status.active"), url:"console.anthropic.com", desc:t("admin.api.anthropicDesc"), color:T.green },
+              { name:t("admin.api.supabase"), key: CONFIG.SUPABASE_URL, status:t("admin.status.connected"), url:"supabase.com", desc:t("admin.api.supabaseDesc"), color:T.green },
+              { name:"Yahoo Finance", key:t("admin.api.noKey"), status:t("admin.status.live"), url:"finance.yahoo.com", desc:t("admin.api.yahooDesc"), color:T.green },
+              { name:"PayPal Pro", key: CONFIG.PAYPAL_PRO_LINK?.includes("GAXKVRGYQ8UVY") ? t("admin.api.buttonId", { id: "GAXKVRGYQ8UVY" }) : t("admin.api.notConfigured"), status: CONFIG.PAYPAL_PRO_LINK?.includes("GAXKVRGYQ8UVY") ? t("admin.status.active") : t("admin.status.pending"), url:"paypal.com", desc:t("admin.api.paypalProDesc"), color: CONFIG.PAYPAL_PRO_LINK?.includes("GAXKVRGYQ8UVY") ? T.green : T.orange },
+              { name:"PayPal Elite", key: CONFIG.PAYPAL_ELITE_LINK?.includes("2JBDDQK3DG98G") ? t("admin.api.buttonId", { id: "2JBDDQK3DG98G" }) : t("admin.api.notConfigured"), status: CONFIG.PAYPAL_ELITE_LINK?.includes("2JBDDQK3DG98G") ? t("admin.status.active") : t("admin.status.pending"), url:"paypal.com", desc:t("admin.api.paypalEliteDesc"), color: CONFIG.PAYPAL_ELITE_LINK?.includes("2JBDDQK3DG98G") ? T.green : T.orange },
             ].map(api => (
               <div key={api.name} className="card card-pad">
                 <div className="flex items-center justify-between mb-10">
@@ -1520,6 +1498,7 @@ function AdminPage({ user }) {
 }
 
 export default function App() {
+  const { t, lang, setLang } = useLang();
   const [page, setPage] = useState("scanner");
   const [user, setUser] = useState(null);
   const [authMode, setAuthMode] = useState("login");
@@ -1559,9 +1538,9 @@ export default function App() {
   };
 
   const TABS = [
-    { id: "scanner",  label: "⚡ Scanner"  },
-    { id: "pricing",  label: "💳 Pricing"  },
-    ...(user ? [{ id: "admin", label: "🔐 Admin" }] : []),
+    { id: "scanner",  label: `⚡ ${t("nav.scanner")}`  },
+    { id: "pricing",  label: `💳 ${t("nav.pricing")}`  },
+    ...(user ? [{ id: "admin", label: `🔐 ${t("nav.admin")}` }] : []),
   ];
 
   return (
@@ -1582,27 +1561,31 @@ export default function App() {
           </div>
 
           <div className="nav-tabs">
-            {TABS.map(t => (
-              <button key={t.id} className={`nav-tab ${page === t.id ? "active" : ""}`} onClick={() => setPage(t.id)}>
-                {t.label}
+            {TABS.map(tab => (
+              <button key={tab.id} className={`nav-tab ${page === tab.id ? "active" : ""}`} onClick={() => setPage(tab.id)}>
+                {tab.label}
               </button>
             ))}
           </div>
 
-          <div className="flex items-center gap-10">
+          <div className="flex items-center gap-10 topbar-right">
+            <select className="lang-sel" value={lang} onChange={e => setLang(e.target.value)}
+              aria-label={t("lang.label")} title={t("lang.label")}>
+              {LANGS.map(l => <option key={l} value={l} title={LANG_NAMES[l]}>{LANG_LABELS[l]}</option>)}
+            </select>
             <div className="flex items-center gap-6">
               <div className="dot dot-g" />
-              <span style={{ fontFamily: "IBM Plex Mono,monospace", fontSize: 9, color: T.mutedLt }}>LIVE</span>
+              <span style={{ fontFamily: "IBM Plex Mono,monospace", fontSize: 9, color: T.mutedLt }}>{t("top.live")}</span>
             </div>
             {user ? (
               <div className="flex items-center gap-8">
                 <span style={{ fontFamily: "IBM Plex Mono,monospace", fontSize: 9, color: T.gold }}>⬡ {user.email?.split("@")[0]}</span>
-                <button className="btn btn-outline btn-xs" onClick={handleLogout}>Sign Out</button>
+                <button className="btn btn-outline btn-xs" onClick={handleLogout}>{t("top.signOut")}</button>
               </div>
             ) : (
-              <button className="btn btn-gold btn-sm" onClick={() => setShowAuth(true)}>Sign In</button>
+              <button className="btn btn-gold btn-sm" onClick={() => setShowAuth(true)}>{t("top.signIn")}</button>
             )}
-            <div className="badge badge-gold">Not Financial Advice</div>
+            <div className="badge badge-gold">{t("top.notAdvice")}</div>
           </div>
         </div>
 
@@ -1612,31 +1595,31 @@ export default function App() {
             <div style={{ background: T.surface, border: `1px solid ${T.borderHi}`, borderRadius: 14, padding: 28, width: "100%", maxWidth: 380 }}>
               <div style={{ fontFamily: "Bebas Neue,serif", fontSize: 20, letterSpacing: "2px", color: T.goldLt, marginBottom: 4, display: "flex", alignItems: "center", gap: 10 }}>
                 <img src="/logo.png" alt="Cinder Vault" style={{ width: 32, height: 32, borderRadius: 6, objectFit: "cover" }} />
-                {authMode === "login" ? "Sign In" : "Create Account"}
+                {authMode === "login" ? t("top.signIn") : t("auth.createAccount")}
               </div>
               <div style={{ fontSize: 11, color: T.muted, marginBottom: 18 }}>Cinder Vault Momentum Catalyst</div>
               <div style={{ marginBottom: 12 }}>
-                <div style={{ fontFamily: "IBM Plex Mono,monospace", fontSize: 9, color: T.muted, textTransform: "uppercase", letterSpacing: "1.8px", marginBottom: 5 }}>Email</div>
+                <div style={{ fontFamily: "IBM Plex Mono,monospace", fontSize: 9, color: T.muted, textTransform: "uppercase", letterSpacing: "1.8px", marginBottom: 5 }}>{t("auth.email")}</div>
                 <input style={{ width: "100%", background: T.bg, border: `1px solid ${T.border}`, borderRadius: 8, padding: "9px 12px", color: T.white, fontFamily: "Sora,sans-serif", fontSize: 13, outline: "none" }}
-                  type="email" value={authEmail} onChange={e => setAuthEmail(e.target.value)} placeholder="you@email.com" />
+                  type="email" value={authEmail} onChange={e => setAuthEmail(e.target.value)} placeholder={t("auth.emailPlaceholder")} aria-label={t("auth.email")} />
               </div>
               <div style={{ marginBottom: 16 }}>
-                <div style={{ fontFamily: "IBM Plex Mono,monospace", fontSize: 9, color: T.muted, textTransform: "uppercase", letterSpacing: "1.8px", marginBottom: 5 }}>Password</div>
+                <div style={{ fontFamily: "IBM Plex Mono,monospace", fontSize: 9, color: T.muted, textTransform: "uppercase", letterSpacing: "1.8px", marginBottom: 5 }}>{t("auth.password")}</div>
                 <input style={{ width: "100%", background: T.bg, border: `1px solid ${T.border}`, borderRadius: 8, padding: "9px 12px", color: T.white, fontFamily: "Sora,sans-serif", fontSize: 13, outline: "none" }}
                   type="password" value={authPass} onChange={e => setAuthPass(e.target.value)}
-                  onKeyDown={e => e.key === "Enter" && handleAuth()} placeholder="Password" />
+                  onKeyDown={e => e.key === "Enter" && handleAuth()} placeholder={t("auth.passwordPlaceholder")} aria-label={t("auth.password")} />
               </div>
               {authMsg && <div style={{ fontSize: 11, color: T.red, marginBottom: 12 }}>{authMsg}</div>}
               <button className="btn btn-gold btn-w" onClick={handleAuth} disabled={authLoading} style={{ marginBottom: 10 }}>
                 {authLoading ? <span className="spin" /> : null}
-                {authLoading ? "Please wait..." : authMode === "login" ? "Sign In" : "Create Account"}
+                {authLoading ? t("auth.wait") : authMode === "login" ? t("top.signIn") : t("auth.createAccount")}
               </button>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                 <span style={{ fontSize: 11, color: T.muted, cursor: "pointer" }}
                   onClick={() => { setAuthMode(m => m === "login" ? "signup" : "login"); setAuthMsg(""); }}>
-                  {authMode === "login" ? "No account? Sign up" : "Have account? Sign in"}
+                  {authMode === "login" ? t("auth.toSignup") : t("auth.toLogin")}
                 </span>
-                <button className="btn btn-ghost btn-xs" onClick={() => { setShowAuth(false); setAuthMsg(""); }}>Cancel</button>
+                <button className="btn btn-ghost btn-xs" onClick={() => { setShowAuth(false); setAuthMsg(""); }}>{t("auth.cancel")}</button>
               </div>
             </div>
           </div>
@@ -1652,7 +1635,7 @@ export default function App() {
         {/* Footer */}
         <div className="footer">
           <div>© 2026 Cinder Vault Enterprises LLC — Cinder Vault Momentum Catalyst v2.0</div>
-          <div>Educational use only · Not financial advice · All trading involves significant risk</div>
+          <div>{t("footer.disclaimer")}</div>
         </div>
       </div>
     </>
